@@ -620,6 +620,77 @@ namespace Aiso.Migrations.Oracle.Migrations
                     b.ToTable("AISO_AUDIT_LOG", (string)null);
                 });
 
+            modelBuilder.Entity("Aiso.Domain.Entities.MobileDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CONCURRENCY_STAMP");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("CREATED_AT_UTC");
+
+                    b.Property<string>("IssuedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("NVARCHAR2(256)")
+                        .HasColumnName("ISSUED_BY");
+
+                    b.Property<DateTime?>("LastUsedAtUtc")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("LAST_USED_AT_UTC");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("NVARCHAR2(256)")
+                        .HasColumnName("NAME");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("REVOKED_AT_UTC");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("NVARCHAR2(256)")
+                        .HasColumnName("REVOKED_BY");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("NVARCHAR2(32)")
+                        .HasColumnName("APP_ROLE");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("TOKEN_HASH");
+
+                    b.Property<string>("TokenHint")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("NVARCHAR2(16)")
+                        .HasColumnName("TOKEN_HINT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TIMESTAMP(7)")
+                        .HasColumnName("UPDATED_AT_UTC");
+
+                    b.HasKey("Id")
+                        .HasName("PK_AISO_MOBILE_DEVICE");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MOBILE_DEVICE_TOKEN_HASH");
+
+                    b.ToTable("AISO_MOBILE_DEVICE", (string)null);
+                });
+
             modelBuilder.Entity("Aiso.Domain.Entities.SecurityRoleMapping", b =>
                 {
                     b.Property<Guid>("Id")

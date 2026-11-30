@@ -12,3 +12,6 @@ TestResults/
 # Local secrets
 appsettings.*.local.json
 *.pfx
+# iOS app build output and per-user Xcode state
+/ios/build/
+xcuserdata/

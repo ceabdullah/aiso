@@ -40,6 +40,8 @@
 
 <p class="muted small">Role hierarchy: <strong>Administrator</strong> ⊃ <strong>Analyst</strong> (edit prompts, trigger runs) ⊃ <strong>Viewer</strong> (read-only). At least one enabled Administrator mapping is enforced to prevent lock-out.</p>
 
+<MobileDevicesPanel />
+
 @code {
     private List<RoleMappingEditModel> _rows = [];
     private bool _saving;

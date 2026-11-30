@@ -21,6 +21,7 @@ public class AisoDbContext(DbContextOptions<AisoDbContext> options) : DbContext(
     public DbSet<EngineProbeResult> EngineProbeResults => Set<EngineProbeResult>();
     public DbSet<AnswerEngineSetting> AnswerEngineSettings => Set<AnswerEngineSetting>();
     public DbSet<ContentItem> ContentItems => Set<ContentItem>();
+    public DbSet<MobileDevice> MobileDevices => Set<MobileDevice>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

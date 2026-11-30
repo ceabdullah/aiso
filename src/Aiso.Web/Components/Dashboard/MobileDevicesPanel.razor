@@ -1,0 +1,136 @@
+@attribute [Authorize(Policy = AisoPolicies.Admin)]
+@inject MobileDeviceService Devices
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<section class="panel">
+    <div class="toolbar">
+        <strong>Paired phones</strong>
+        <Info Text="Phones that use the AISO iOS app. Pairing gives a phone its own access token with the role you choose; revoke it to sign the phone out at once. The token is shown once and only its fingerprint is stored." />
+        <span class="spacer"></span>
+        <input class="input" @bind="_name" maxlength="100" placeholder="Abdullah's iPhone" aria-label="Phone name" />
+        <select class="input" @bind="_role" aria-label="Role for the phone">
+            @foreach (var role in Enum.GetValues<AisoRole>())
+            {
+                <option value="@role">@role</option>
+            }
+        </select>
+        <button class="btn btn-primary" disabled="@_busy" @onclick="PairAsync">Pair a phone</button>
+    </div>
+
+    <StatusMessage Message="@_message" IsError="_isError" />
+
+    @if (_issued is { } issued)
+    {
+        <div class="pairing">
+            <p>
+                <strong>Pairing link for @issued.Device.Name</strong>. Copy it, then on the iPhone open AISO and tap <em>Paste</em>
+                (with the same Apple ID, the Mac's copy reaches the iPhone). It is shown only now.
+            </p>
+            <code class="mono pairing-link">@PairingLink(issued.Token)</code>
+            <div class="toolbar">
+                <button class="btn btn-primary btn-sm" @onclick="() => CopyAsync(PairingLink(issued.Token))">Copy pairing link</button>
+                <span class="muted small">Server @Server · token ending …@issued.Device.TokenHint</span>
+                <span class="spacer"></span>
+                <button class="btn btn-ghost btn-sm" @onclick="() => _issued = null">Done</button>
+            </div>
+        </div>
+    }
+
+    @if (_devices.Count == 0)
+    {
+        <p class="muted small">No phones paired yet.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Phone</th><th>Role</th><th>Token</th><th>Paired</th><th>Last used</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var d in _devices)
+                {
+                    <tr class="@(d.RevokedAtUtc is null ? null : "muted")">
+                        <td>@d.Name</td>
+                        <td>@d.Role</td>
+                        <td class="mono">…@d.TokenHint</td>
+                        <td>@d.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture)@(d.IssuedBy is null ? null : $" by {d.IssuedBy}")</td>
+                        <td>@(d.LastUsedAtUtc?.ToLocalTime().ToString("dd MMM HH:mm", CultureInfo.InvariantCulture) ?? "never")</td>
+                        <td>
+                            @if (d.RevokedAtUtc is null)
+                            {
+                                <button class="btn btn-danger btn-sm" disabled="@_busy" @onclick="() => RevokeAsync(d)">Revoke</button>
+                            }
+                            else
+                            {
+                                <span class="small">Revoked</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private IReadOnlyList<MobileDeviceRow> _devices = [];
+    private IssuedMobileToken? _issued;
+    private string _name = string.Empty;
+    private AisoRole _role = AisoRole.Analyst;
+    private bool _busy;
+    private string? _message;
+    private bool _isError;
+
+    /// <summary>The address the admin opened the dashboard with: through the demo tunnel, that's the public one.</summary>
+    private string Server => Nav.BaseUri.TrimEnd('/');
+
+    private string PairingLink(string token) =>
+        $"aiso://pair?server={Uri.EscapeDataString(Server)}&token={Uri.EscapeDataString(token)}";
+
+    protected override async Task OnInitializedAsync() => _devices = await Devices.ListAsync();
+
+    private async Task PairAsync()
+    {
+        _busy = true;
+        try
+        {
+            _issued = await Devices.IssueAsync(_name, _role, (await AuthState).User.Identity?.Name);
+            _devices = await Devices.ListAsync();
+            _name = string.Empty;
+            (_message, _isError) = (null, false);
+        }
+        catch (ArgumentException ex)
+        {
+            (_message, _isError) = (ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RevokeAsync(MobileDeviceRow device)
+    {
+        _busy = true;
+        try
+        {
+            await Devices.RevokeAsync(device.Id, (await AuthState).User.Identity?.Name);
+            _devices = await Devices.ListAsync();
+            (_message, _isError) = ($"{device.Name} is signed out.", false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            (_message, _isError) = (ex.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopyAsync(string text) =>
+        (_message, _isError) = await JS.InvokeAsync<bool>("aisoClipboard.copy", text)
+            ? ("Pairing link copied.", false)
+            : ("Copy was blocked; select the link and copy it by hand.", true);
+}

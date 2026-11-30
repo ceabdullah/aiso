@@ -1,10 +1,13 @@
 using Aiso.Domain.Enums;
+using System.Text.Json.Serialization;
 using Aiso.Infrastructure;
+using Aiso.Web.Api;
 using Aiso.Web.Components;
 using Aiso.Web.Security;
 using Aiso.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Negotiate;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,7 +24,8 @@ if (useDevelopmentAuth && !builder.Environment.IsDevelopment())
 if (useDevelopmentAuth)
 {
     builder.Services.AddAuthentication(DevelopmentAuthenticationHandler.SchemeName)
-        .AddScheme<AuthenticationSchemeOptions, DevelopmentAuthenticationHandler>(DevelopmentAuthenticationHandler.SchemeName, null);
+        .AddScheme<AuthenticationSchemeOptions, DevelopmentAuthenticationHandler>(DevelopmentAuthenticationHandler.SchemeName, null)
+        .AddScheme<AuthenticationSchemeOptions, MobileTokenAuthenticationHandler>(MobileTokenAuthenticationHandler.SchemeName, null);
 }
 else
 {
@@ -33,7 +37,7 @@ else
         {
             o.EnableLdap(domain);
         }
-    });
+    }).AddScheme<AuthenticationSchemeOptions, MobileTokenAuthenticationHandler>(MobileTokenAuthenticationHandler.SchemeName, null);
 }
 
 builder.Services.AddMemoryCache();
@@ -44,11 +48,19 @@ builder.Services.AddAuthorizationBuilder()
         AisoPolicies.RoleClaim(AisoRole.Viewer), AisoPolicies.RoleClaim(AisoRole.Analyst), AisoPolicies.RoleClaim(AisoRole.Administrator)))
     .AddPolicy(AisoPolicies.CanEdit, p => p.RequireRole(AisoPolicies.RoleClaim(AisoRole.Analyst), AisoPolicies.RoleClaim(AisoRole.Administrator)))
     .AddPolicy(AisoPolicies.Admin, p => p.RequireRole(AisoPolicies.RoleClaim(AisoRole.Administrator)))
+    // The iOS app: a paired phone's token only, never the dashboard's sign-in.
+    .AddPolicy(MobileApi.ViewPolicy, p => p.AddAuthenticationSchemes(MobileTokenAuthenticationHandler.SchemeName)
+        .RequireRole(AisoPolicies.RoleClaim(AisoRole.Viewer)))
+    .AddPolicy(MobileApi.EditPolicy, p => p.AddAuthenticationSchemes(MobileTokenAuthenticationHandler.SchemeName)
+        .RequireRole(AisoPolicies.RoleClaim(AisoRole.Analyst)))
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ContentBoardService>();
+builder.Services.AddScoped<MobileDeviceService>();
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddScoped<DashboardEvents>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
@@ -74,6 +86,8 @@ app.MapGet("/reports/{id:guid}/download", async (Guid id, DashboardService dashb
             ? Results.File(System.Text.Encoding.UTF8.GetBytes(report.Markdown), "text/markdown; charset=utf-8", report.FileName)
             : Results.NotFound())
     .RequireAuthorization(AisoPolicies.CanView);
+
+app.MapMobileApi();
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 

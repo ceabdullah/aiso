@@ -529,3 +529,8 @@ h1:focus { outline: none; } /* FocusOnNavigate moves focus here for screen reade
 .graphic-actions { display: inline-flex; gap: 4px; }
 .color-row { display: flex; flex-wrap: wrap; gap: 18px; }
 .color-row input[type=color] { width: 40px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; vertical-align: middle; }
+
+/* Security tab: pairing a phone with the iOS app. */
+.pairing { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+.pairing p { margin: 0; }
+.pairing-link { display: block; word-break: break-all; user-select: all; padding: 8px 10px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.08)); }

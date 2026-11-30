@@ -51,6 +51,7 @@ run folder and one target. Do exactly this:
 | `data/<yyyyMMdd-HHmmss>_<id>/` | Worker | `*.scrape.json`, `*.prompts.json`, `*.site.json`, `*.competitors.json`, `*.app.json`, `*.brand.json`, `run-manifest.json` (purged after `DataRetentionDays`) |
 | `reports/` | Worker | `<target>-<lang>-<timestamp>_AISO_remediation_plan.md` |
 | `src/`, `tests/` | Developers | .NET 10 / Aspire source of the platform itself |
+| `ios/` | Developers | SwiftUI iPhone app over the mobile API (`/api/mobile/v1`, `src/Aiso.Web/Api/MobileApi.cs`) |
 
 ## For developers working on the platform source
 
