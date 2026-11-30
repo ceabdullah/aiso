@@ -19,12 +19,18 @@ public sealed class VisionOptions
     /// <summary>Answer engine whose endpoint and API key are used (NVIDIA's OpenAI-compatible API by default).</summary>
     public string Engine { get; set; } = "nvidia";
 
-    public string Model { get; set; } = "meta/llama-3.2-11b-vision-instruct";
+    public string Model { get; set; } = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 
     /// <summary>Tried in order when a model is gone (HTTP 404 or 410).</summary>
     public List<string> FallbackModels { get; set; } = [];
 
-    public int MaxOutputTokens { get; set; } = 200;
+    public int MaxOutputTokens { get; set; } = 300;
+
+    /// <summary>
+    /// Sent as <c>chat_template_kwargs.enable_thinking</c> to NVIDIA Nemotron models when set. Off by default: a
+    /// thinking model spends the short token budget on reasoning and answers with nothing.
+    /// </summary>
+    public bool? EnableThinking { get; set; } = false;
 
     /// <summary>Time limit for one model's answer; then the next model is tried.</summary>
     public int TimeoutSeconds { get; set; } = 120;
@@ -100,7 +106,7 @@ public sealed class AltTextWriter(
             attempt.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
             try
             {
-                using var request = BuildRequest(engine, model, options.MaxOutputTokens, image.Reference!, prompt);
+                using var request = BuildRequest(engine, model, options.MaxOutputTokens, image.Reference!, prompt, options.EnableThinking);
                 using var response = await http.SendAsync(request, attempt.Token);
                 var body = await response.Content.ReadAsStringAsync(attempt.Token);
                 if (!response.IsSuccessStatusCode)
@@ -181,7 +187,7 @@ public sealed class AltTextWriter(
         return (url.ToString(), null);
     }
 
-    public static HttpRequestMessage BuildRequest(AnswerEngineDefinition engine, string model, int maxTokens, string image, string prompt)
+    public static HttpRequestMessage BuildRequest(AnswerEngineDefinition engine, string model, int maxTokens, string image, string prompt, bool? enableThinking = null)
     {
         ArgumentNullException.ThrowIfNull(engine);
         var body = new JsonObject
@@ -198,6 +204,12 @@ public sealed class AltTextWriter(
             ["temperature"] = 0.2,
             ["stream"] = false,
         };
+        // Only NVIDIA's own templates take this switch; other models' templates may reject unknown arguments.
+        if (enableThinking is { } thinking && model.StartsWith("nvidia/", StringComparison.OrdinalIgnoreCase))
+        {
+            body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = thinking };
+        }
+
         var request = new HttpRequestMessage(HttpMethod.Post, $"{engine.ResolvedBaseUrl}/chat/completions")
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),

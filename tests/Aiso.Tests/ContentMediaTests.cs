@@ -107,6 +107,14 @@ public sealed class ContentMediaTests
         var content = body["messages"]![0]!["content"]!.AsArray();
         Assert.Equal("data:image/png;base64,AAA", content[0]!["image_url"]!["url"]!.GetValue<string>());
         Assert.Equal("Describe.", content[1]!["text"]!.GetValue<string>());
+        Assert.Null(body["chat_template_kwargs"]);
+
+        // Nemotron reasoning models are told not to think, or they spend the short budget on it and answer nothing.
+        using var nemotron = AltTextWriter.BuildRequest(engine, "nvidia/nemotron-3.5-super-vl-120b-a12b", 300, "data:image/png;base64,AAA", "Describe.", enableThinking: false);
+        var nemotronBody = JsonNode.Parse(await nemotron.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+        Assert.False(nemotronBody["chat_template_kwargs"]!["enable_thinking"]!.GetValue<bool>());
+        using var other = AltTextWriter.BuildRequest(engine, "google/gemma-3-12b-it", 300, "data:image/png;base64,AAA", "Describe.", enableThinking: false);
+        Assert.Null(JsonNode.Parse(await other.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken))!["chat_template_kwargs"]);
 
         var prompt = ContentLoop.BuildAltPrompt(new ContentItem { Title = "t", Question = "q", LanguageCode = "tr-TR", Source = "s" }, "CEPTETEB", null);
         Assert.Contains("Yalnızca Türkçe yaz", prompt, StringComparison.Ordinal);

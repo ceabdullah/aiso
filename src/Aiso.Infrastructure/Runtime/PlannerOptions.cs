@@ -15,7 +15,7 @@ public sealed class PlannerOptions
     public string Engine { get; set; } = "nvidia";
 
     /// <summary>Chat model that writes the plans and content drafts.</summary>
-    public string Model { get; set; } = "openai/gpt-oss-120b";
+    public string Model { get; set; } = "nvidia/nemotron-3-ultra-550b-a55b";
 
     /// <summary>
     /// Tried in order when a model is gone (HTTP 404 or 410): hosted catalogues such as NVIDIA's retire models
