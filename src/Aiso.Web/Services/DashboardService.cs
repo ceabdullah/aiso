@@ -55,10 +55,10 @@ public sealed class DashboardService(
                 .Select(a => new TrendPoint(a.CreatedAtUtc, a.OverallScore, a.OnPageScore, a.PromptVisibilityScore))
                 .ToListAsync(ct);
 
-            // Each engine's most recent answers for this channel (last 30 days), even if that engine wasn't in the latest
-            // audit: switching an engine off must not hide the results already paid for.
+            // Each engine's most recent answers for this channel, however old, even if that engine wasn't in the latest
+            // audit: switching an engine off (such as paid ChatGPT) must not hide the results already paid for.
             var engineRows = await db.EngineProbeResults.AsNoTracking()
-                .Where(r => r.AuditLog!.TargetProfileId == t.Id && r.AuditLog.CreatedAtUtc >= trendSince && r.ErrorMessage == null)
+                .Where(r => r.AuditLog!.TargetProfileId == t.Id && r.ErrorMessage == null)
                 .Select(r => new { r.EngineKey, r.EngineName, r.AuditLogId, r.AuditLog!.CreatedAtUtc, r.MentionsBrand, r.CitesOwnedDomain })
                 .ToListAsync(ct);
             var engines = engineRows.GroupBy(r => r.EngineKey, StringComparer.OrdinalIgnoreCase)
@@ -201,9 +201,14 @@ public sealed class DashboardService(
             .ToList();
     }
 
+    /// <summary>Most answers listed for one engine. Without an engine filter each engine gets its own share, so a
+    /// busy free engine can't push an older one (such as the paid ChatGPT runs) off the list.</summary>
     public const int AnswerPageSize = 120;
 
-    /// <summary>The latest engine answers, newest first, for the Answers tab.</summary>
+    /// <summary>Answers listed per engine when the list shows every engine.</summary>
+    public const int AnswersPerEngine = 40;
+
+    /// <summary>The latest answers of each engine, newest first, for the Answers tab.</summary>
     public async Task<IReadOnlyList<AnswerRow>> GetAnswersAsync(AnswerFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
@@ -225,19 +230,17 @@ public sealed class DashboardService(
             query = query.Where(r => r.PromptText.Contains(term) || (r.AnswerExcerpt != null && r.AnswerExcerpt.Contains(term)));
         }
 
-        var rows = await query
-            .OrderByDescending(r => r.AuditLog!.CreatedAtUtc).ThenBy(r => r.EngineName).ThenBy(r => r.PromptText)
-            .Take(AnswerPageSize)
-            .Select(r => new
-            {
-                r.Id, r.AuditLog!.CreatedAtUtc, Code = r.AuditLog.TargetProfile!.Code, Channel = r.AuditLog.TargetProfile.DisplayName,
-                r.AuditLog.TargetProfile.OwnedDomains, r.AuditLog.TargetProfile.BrandKeywords,
-                r.EngineKey, r.EngineName, r.LanguageCode, r.PromptText, r.AnswerExcerpt, r.MatchedKeywords,
-                r.MentionsBrand, r.CitesOwnedDomain, r.CitationsJson, r.ErrorMessage,
-            })
-            .ToListAsync(ct);
+        var perEngine = string.IsNullOrEmpty(filter.EngineKey) ? AnswersPerEngine : AnswerPageSize;
+        var engineKeys = await query.Select(r => r.EngineKey).Distinct().ToListAsync(ct);
+        var rows = new List<AnswerData>();
+        foreach (var engineKey in engineKeys)
+        {
+            rows.AddRange(await LatestAnswersQuery(query.Where(r => r.EngineKey == engineKey), perEngine).ToListAsync(ct));
+        }
 
-        return rows.Select(r =>
+        return rows
+            .OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.EngineName, StringComparer.Ordinal).ThenBy(r => r.PromptText, StringComparer.Ordinal)
+            .Select(r =>
         {
             var owned = (r.OwnedDomains ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var sources = ParseCitations(r.CitationsJson)
@@ -248,6 +251,21 @@ public sealed class DashboardService(
                 SplitList(r.MatchedKeywords), SplitList(r.BrandKeywords), r.MentionsBrand, r.CitesOwnedDomain, sources, r.ErrorMessage);
         }).ToList();
     }
+
+    private sealed record AnswerData(
+        Guid Id, DateTime CreatedAtUtc, string Code, string Channel, string? OwnedDomains, string? BrandKeywords,
+        string EngineKey, string EngineName, string LanguageCode, string PromptText, string? AnswerExcerpt, string? MatchedKeywords,
+        bool MentionsBrand, bool CitesOwnedDomain, string? CitationsJson, string? ErrorMessage);
+
+    private static IQueryable<AnswerData> LatestAnswersQuery(IQueryable<EngineProbeResult> query, int take) =>
+        query
+            .OrderByDescending(r => r.AuditLog!.CreatedAtUtc).ThenBy(r => r.PromptText)
+            .Take(take)
+            .Select(r => new AnswerData(
+                r.Id, r.AuditLog!.CreatedAtUtc, r.AuditLog.TargetProfile!.Code, r.AuditLog.TargetProfile.DisplayName,
+                r.AuditLog.TargetProfile.OwnedDomains, r.AuditLog.TargetProfile.BrandKeywords,
+                r.EngineKey, r.EngineName, r.LanguageCode, r.PromptText, r.AnswerExcerpt, r.MatchedKeywords,
+                r.MentionsBrand, r.CitesOwnedDomain, r.CitationsJson, r.ErrorMessage));
 
     /// <summary>Filter choices for the Answers tab: engines, channels and languages that have answers.</summary>
     public async Task<AnswerFacets> GetAnswerFacetsAsync(CancellationToken ct = default)

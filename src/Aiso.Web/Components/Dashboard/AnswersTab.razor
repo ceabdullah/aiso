@@ -44,7 +44,7 @@
 }
 
 <p class="muted small result-count">
-    @(_rows.Count == DashboardService.AnswerPageSize ? $"Latest {_rows.Count} answers" : $"{_rows.Count} answer(s)")
+    @($"{_rows.Count} answer(s)")@(string.IsNullOrEmpty(_engine) ? $" (each engine's latest {DashboardService.AnswersPerEngine})" : _rows.Count == DashboardService.AnswerPageSize ? $" (the latest {DashboardService.AnswerPageSize})" : null)
     @if (_rows.Count > 0)
     {
         <span>· @_rows.Count(r => r.IsVisible) show the brand · @_rows.Count(r => r.Error is null && !r.IsVisible) don't · @_rows.Count(r => r.Error is not null) failed</span>

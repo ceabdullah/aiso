@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aiso.Domain;
 using Aiso.Domain.Entities;
 using Aiso.Domain.Enums;
@@ -137,6 +138,49 @@ public sealed class DashboardLiveTests : IDisposable
         Assert.Equal(50m, chatgpt.Rate);
         Assert.True(chatgpt.AsOfUtc < DateTime.UtcNow.AddHours(-2));
         Assert.Single(engines, e => e.Engine == "NVIDIA (simulated)");
+    }
+
+    [Fact]
+    public async Task A_busy_engine_does_not_push_an_older_engine_off_the_answers_list()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var target = new TargetProfile { Code = "teb", DisplayName = "TEB", BaseUrl = "https://www.teb.com.tr", BrandKeywords = "TEB" };
+            var paid = new LiveSearchAuditLog { TargetProfile = target, RunId = Guid.NewGuid(), Status = AuditStatus.Succeeded };
+            paid.ProbeResults.Add(Probe("chatgpt", "ChatGPT", "Best mobile bank?", mentions: true, "TEB", null, null));
+            db.LiveSearchAuditLogs.Add(paid);
+            for (var day = 0; day < 3; day++)
+            {
+                var free = new LiveSearchAuditLog { TargetProfile = target, RunId = Guid.NewGuid(), Status = AuditStatus.Succeeded };
+                for (var i = 0; i < DashboardService.AnswersPerEngine; i++)
+                {
+                    free.ProbeResults.Add(Probe("nvidia", "NVIDIA", $"Question {day}-{i}?", mentions: false, null, null, null));
+                }
+
+                db.LiveSearchAuditLogs.Add(free);
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            // Saving stamps CreatedAtUtc, so date the runs afterwards: the paid one in October, the free ones later.
+            await db.LiveSearchAuditLogs.Where(l => l.Id == paid.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(l => l.CreatedAtUtc, new DateTime(2026, 10, 13, 9, 0, 0, DateTimeKind.Utc)), ct);
+            foreach (var log in db.LiveSearchAuditLogs.Local.Where(l => l.Id != paid.Id).ToList())
+            {
+                var day = int.Parse(log.ProbeResults.First().PromptText.AsSpan(9, 1), CultureInfo.InvariantCulture);
+                await db.LiveSearchAuditLogs.Where(l => l.Id == log.Id)
+                    .ExecuteUpdateAsync(u => u.SetProperty(l => l.CreatedAtUtc, new DateTime(2026, 11, 20 + day, 9, 0, 0, DateTimeKind.Utc)), ct);
+            }
+        }
+
+        var all = await Dashboard().GetAnswersAsync(new AnswerFilter(null, null, null, "all", null), ct);
+        Assert.Equal(DashboardService.AnswersPerEngine + 1, all.Count);
+        Assert.Equal("chatgpt", all[^1].EngineKey); // the oldest, listed last
+        Assert.All(all.Where(a => a.EngineKey == "nvidia"), a => Assert.StartsWith("Question 2-", a.Prompt, StringComparison.Ordinal)); // its newest run
+
+        var nvidia = await Dashboard().GetAnswersAsync(new AnswerFilter("nvidia", null, null, "all", null), ct);
+        Assert.Equal(DashboardService.AnswerPageSize, nvidia.Count);
     }
 
     private async Task SeedAsync(CancellationToken ct)
